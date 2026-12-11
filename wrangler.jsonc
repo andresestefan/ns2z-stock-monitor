@@ -1,0 +1,18 @@
+{
+  "name": "ns2z-stock-monitor",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "vars": {
+    "PRODUCT_URL": "https://www.nintendo.com/us/store/products/nintendo-switch-2-the-legend-of-zelda-40th-anniversary-edition-121642/",
+    "PRODUCT_SKU": "121642"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "STOCK_KV",
+      "id": "ec9b6fd6abfd4ab7ba1f285c4bfa458f"
+    }
+  ]
+}
