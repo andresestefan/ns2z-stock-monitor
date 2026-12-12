@@ -81,6 +81,10 @@ async function runMonitor(env) {
   }
 
   if (status.inStock && prev?.inStock !== true) {
+    const restocks = (await env.STOCK_KV.get('restocks', 'json')) || [];
+    restocks.push(now);
+    await env.STOCK_KV.put('restocks', JSON.stringify(restocks));
+
     const msg =
       `🚨 ¡HAY STOCK AHORA EN NINTENDO STORE! 🚨\n\n` +
       `¡Entra YA a comprarla!\n` +
@@ -91,6 +95,42 @@ async function runMonitor(env) {
   }
 
   return status;
+}
+
+function buildStatsReply(sku, restocks) {
+  if (!restocks.length) {
+    return (
+      `Estadísticas (SKU ${sku})\n\n` +
+      `Último stock detectado: Ninguno aún\n` +
+      `Total de reposiciones: 0\n` +
+      `Horarios habituales: Sin datos todavía.`
+    );
+  }
+
+  const last = formatLocalTime(restocks[restocks.length - 1]);
+  const hourFmt = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    hour12: false,
+  });
+
+  const byHour = new Map();
+  for (const iso of restocks) {
+    const h = hourFmt.format(new Date(iso)).padStart(2, '0');
+    byHour.set(h, (byHour.get(h) || 0) + 1);
+  }
+
+  const ranked = [...byHour.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([h, count]) => `• ${h}:00–${h}:59 → ${count} ${count === 1 ? 'vez' : 'veces'}`)
+    .join('\n');
+
+  return (
+    `Estadísticas (SKU ${sku})\n\n` +
+    `Último stock detectado: ${last}\n` +
+    `Total de reposiciones: ${restocks.length}\n\n` +
+    `Horarios con más apariciones (hora AR):\n${ranked}`
+  );
 }
 
 export default {
@@ -106,17 +146,23 @@ export default {
       const msg = update?.message;
       const text = (msg?.text || '').trim();
 
-      if (String(msg?.chat?.id) === String(env.TELEGRAM_CHAT_ID) && /^\/?status\b/i.test(text)) {
-        const status = await checkStock(env);
-        const label = status.inStock ? 'DISPONIBLE' : 'AGOTADO';
-        const history = (await env.STOCK_KV.get('history', 'json')) || [];
-        const recent = history.length ? history.slice(-5).join('\n') : 'Sin registros aún.';
-        const reply =
-          `Estado actual (SKU ${status.sku}): ${label}\n` +
-          `Precio: $${status.price} ${status.currency}\n` +
-          `Chequeado: ${formatLocalTime()}\n\n` +
-          `Últimos cambios:\n${recent}`;
-        await sendTelegram(env, reply);
+      if (String(msg?.chat?.id) === String(env.TELEGRAM_CHAT_ID)) {
+        if (/^\/?status\b/i.test(text)) {
+          const status = await checkStock(env);
+          const label = status.inStock ? 'DISPONIBLE' : 'AGOTADO';
+          const history = (await env.STOCK_KV.get('history', 'json')) || [];
+          const recent = history.length ? history.slice(-5).join('\n') : 'Sin registros aún.';
+          const reply =
+            `Estado actual (SKU ${status.sku}): ${label}\n` +
+            `Precio: $${status.price} ${status.currency}\n` +
+            `Chequeado: ${formatLocalTime()}\n\n` +
+            `Últimos cambios:\n${recent}`;
+          await sendTelegram(env, reply);
+        } else if (/^\/?estad[ií]sticas\b/i.test(text)) {
+          const sku = env.PRODUCT_SKU || DEFAULT_SKU;
+          const restocks = (await env.STOCK_KV.get('restocks', 'json')) || [];
+          await sendTelegram(env, buildStatsReply(sku, restocks));
+        }
       }
       return new Response('ok');
     }
