@@ -114,8 +114,7 @@ export default {
         const reply =
           `Estado actual (SKU ${status.sku}): ${label}\n` +
           `Precio: $${status.price} ${status.currency}\n` +
-          `Chequeado: ${formatLocalTime()}\n` +
-          `${status.url}\n\n` +
+          `Chequeado: ${formatLocalTime()}\n\n` +
           `Últimos cambios:\n${recent}`;
         await sendTelegram(env, reply);
       }
